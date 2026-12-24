@@ -2,32 +2,35 @@
 
 namespace
 {
-juce::String fr (const char* s) { return juce::String::fromUTF8 (s); }
+using ui::fr;
 
-const char* bandName[4] = { "GRAVE", "BAS-MÉD", "HAUT-MÉD", "AIGU" };
+const char* bandName[4] = { "grave", "bas-méd.", "haut-méd.", "aigu" };
 }
 
 DeriveView::DeriveView (DeriveProcessor& p) : proc (p)
 {
     setLookAndFeel (&lnf);
-    setSize (baseW, baseH());
+    setOpaque (true);
+    copyBtn.setButtonText (fr ("a → b"));
 
-    setupKnob (amount, "amount", "DÉRIVE", "Dose générale du mouvement. À 0 %, le signal passe sans être touché. Monte vers 200 % pour repérer l'effet, puis redescends jusqu'à le sentir à peine.");
-    setupKnob (rate, "rate", "VITESSE", "Vitesse du mouvement. Lent = respiration discrète ; au-dessus de 1 Hz, la dérive s'entend comme une modulation.");
-    setupKnob (mono, "monolock", "MONO LOCK", "Compense un canal par l'autre. À 100 %, la somme mono d'une source centrée ne bouge plus.");
-    setupKnob (sag, "sag", "SAG", "Lie la dérive à l'énergie du morceau (au-dessus de 300 Hz) : elle s'efface dans les silences et s'ouvre dans les passages forts. À 0 %, elle est constante.");
-    setupKnob (protect, "protect", "PROTÈGE", "La dérive s'efface progressivement sous cette fréquence, pour garder le sub et les 808 stables et centrés.");
+    setupKnob (amount, "amount", "dérive", "Dose générale du mouvement. À 0 %, le signal passe sans être touché. Monte vers 200 % pour repérer l'effet, puis redescends jusqu'à le sentir à peine.");
+    setupKnob (rate, "rate", "vitesse", "Vitesse du mouvement. Lent = respiration discrète ; au-dessus de 1 Hz, la dérive s'entend comme une modulation.");
+    setupKnob (mono, "monolock", "mono lock", "Compense un canal par l'autre. À 100 %, la somme mono d'une source centrée ne bouge plus.");
+    setupKnob (sag, "sag", "sag", "Lie la dérive à l'énergie du morceau (au-dessus de 300 Hz) : elle s'efface dans les silences et s'ouvre dans les passages forts. À 0 %, elle est constante.");
+    setupKnob (protect, "protect", "protège sous", "La dérive s'efface progressivement sous cette fréquence, pour garder le sub et les 808 stables et centrés.");
     static const char* ids[] { "band1", "band2", "band3", "band4" };
     for (int i = 0; i < 4; ++i)
         setupKnob (band[i], ids[i], bandName[i], "Écart maximal de cette bande, quand Dérive est à 100 %. Sag peut aller jusqu'à le doubler.");
-    setupKnob (sat, "sat", "SATURATION", "Saturation ajoutée après la dérive, en oversampling 4x. À 0 %, elle est totalement absente.");
-    setupKnob (satAbove, "satabove", "SATURE DÈS", "Seul le contenu au-dessus de cette fréquence est saturé, pour garder le grave net.");
-    setupKnob (out, "output", "OUTPUT", "Niveau de sortie.");
+    setupKnob (sat, "sat", "saturation", "Saturation ajoutée après la dérive, en oversampling 4x. À 0 %, elle est totalement absente.");
+    setupKnob (satAbove, "satabove", "sature dès", "Seul le contenu au-dessus de cette fréquence est saturé, pour garder le grave net.");
+    setupKnob (out, "output", "sortie", "Niveau de sortie.");
 
-    static const char* tn[] { "Tape", "Tube", "Transfo" };
+    out.slider.getProperties().set ("bi", true);
+
+    static const char* tn[] { "tape", "tube", "transfo" };
     static const char* tt[] { "Tape : harmoniques impaires, symétrique et discrète.",
                               "Tube : ajoute surtout de l'harmonique 2, plus chaude.",
-                              "Transfo : ne travaille que sous 250 Hz environ. Baisse « Sature dès » (Avancé) pour l'entendre davantage." };
+                              "Transfo : ne travaille que sous 250 Hz environ. Baisse « sature dès » (avancé) pour l'entendre davantage." };
     for (int i = 0; i < 3; ++i)
     {
         typeBtn[i].setButtonText (tn[i]); typeBtn[i].setTooltip (fr (tt[i]));
@@ -36,7 +39,7 @@ DeriveView::DeriveView (DeriveProcessor& p) : proc (p)
     }
     for (int i = 0; i < 2; ++i)
     {
-        abBtn[i].setButtonText (i == 0 ? "A" : "B"); abBtn[i].setTooltip (fr ("Compare deux réglages. Non enregistré avec le projet."));
+        abBtn[i].setButtonText (i == 0 ? "a" : "b"); abBtn[i].setTooltip (fr ("Compare deux réglages. Non enregistré avec le projet."));
         abBtn[i].onClick = [this, i] { proc.selectAB (i); timerCallback(); };
         addAndMakeVisible (abBtn[i]);
     }
@@ -49,23 +52,24 @@ DeriveView::DeriveView (DeriveProcessor& p) : proc (p)
     {
         b->setTooltip (fr ("Choisit un autre tirage du mouvement. À variation égale, chaque export est identique."));
         const int step = b == &seedUp ? 1 : -1;
-        b->onClick = [this, step] { setParam ("seed", (float) juce::jlimit (1, 999, (int) param ("seed") + step)); };
+        b->onClick = [this, step] { setParam ("seed", (float) juce::jlimit (1, 999, (int) param ("seed") + step)); repaint(); };
         addAndMakeVisible (b);
     }
     bypassBtn.setClickingTogglesState (true);
-    bypassBtn.setColour (juce::TextButton::buttonOnColourId, ui::bypassOn);
+    bypassBtn.setColour (juce::TextButton::buttonOnColourId, ui::deep);
     addAndMakeVisible (bypassBtn);
-    deltaBtn.setButtonText (fr ("Delta"));
+    deltaBtn.setButtonText ("delta");
     deltaBtn.setTooltip (fr ("Fait entendre uniquement ce que le plugin ajoute ou retire."));
     addAndMakeVisible (deltaBtn); addAndMakeVisible (tipsBtn);
     bypassAtt = std::make_unique<APVTS::ButtonAttachment> (proc.apvts, "bypass", bypassBtn);
     deltaAtt = std::make_unique<APVTS::ButtonAttachment> (proc.apvts, "delta", deltaBtn);
     tipsAtt = std::make_unique<APVTS::ButtonAttachment> (proc.apvts, "tips", tipsBtn);
 
-    advBtn.setButtonText (fr ("Avancé"));
+    advBtn.setButtonText (fr ("avancé"));
     advBtn.setTooltip (fr ("Amplitude par bande, protection du grave, variation et écoute de la différence."));
     advBtn.onClick = [this] { setAdvanced (! proc.uiAdvanced); };
     addAndMakeVisible (advBtn);
+    setSize (baseW, baseH());
     setAdvanced (proc.uiAdvanced);
 
     timerCallback();
@@ -83,6 +87,8 @@ void DeriveView::setupKnob (Knob& k, const char* id, const char* title, const ch
     k.slider.setTooltip (fr (tip));
     k.slider.setTitle (k.title);
     k.slider.onValueChange = [this] { repaint(); };
+    k.slider.setRotaryParameters (juce::MathConstants<float>::pi * -0.75f, juce::MathConstants<float>::pi * 0.75f, true);
+    k.slider.setMouseDragSensitivity (220);
     addAndMakeVisible (k.slider);
 }
 
@@ -107,11 +113,11 @@ void DeriveView::timerCallback()
     const int type = (int) param ("sattype");
     for (int i = 0; i < 3; ++i) typeBtn[i].setToggleState (i == type, juce::dontSendNotification);
     for (int i = 0; i < 2; ++i) abBtn[i].setToggleState (i == proc.currentAB, juce::dontSendNotification);
-    copyBtn.setButtonText (fr (proc.currentAB == 0 ? "A → B" : "B → A"));
+    copyBtn.setButtonText (fr (proc.currentAB == 0 ? "a → b" : "b → a"));
     const bool tips = param ("tips") > 0.5f;
     if (tips && tooltipWindow == nullptr) { tooltipWindow = std::make_unique<juce::TooltipWindow> (this, 500); tooltipWindow->setLookAndFeel (&lnf); }
     else if (! tips) tooltipWindow.reset();
-    repaint();
+    repaint (driftArea);
 }
 
 void DeriveView::setAdvanced (bool on)
@@ -127,88 +133,58 @@ void DeriveView::setAdvanced (bool on)
 
 void DeriveView::resized()
 {
-    mainPanel = { 16, 54, 528, 150 };
-    advPanel  = { 16, 212, 528, 108 };
+    ui::placeTopBar (baseW, { &abBtn[0], &abBtn[1], &copyBtn }, nullptr, { &bypassBtn, &tipsBtn, &advBtn });
 
-    abBtn[0].setBounds (206, 13, 26, 24); abBtn[1].setBounds (236, 13, 26, 24); copyBtn.setBounds (266, 13, 52, 24);
-    advBtn.setBounds (336, 13, 66, 24); bypassBtn.setBounds (408, 13, 66, 24); tipsBtn.setBounds (488, 13, 56, 24);
+    ui::placeKnob (amount.slider, 116, 226, 46);
+    ui::placeKnob (rate.slider, 250, 152, 26); ui::placeKnob (mono.slider, 354, 152, 26); ui::placeKnob (sag.slider, 458, 152, 26);
+    ui::placeKnob (sat.slider, 588, 152, 26);  ui::placeKnob (out.slider, 692, 152, 26);
+    typeTrack = ui::placeSegment ({ &typeBtn[0], &typeBtn[1], &typeBtn[2] }, 544, 284);
 
-    auto place = [] (Knob& k, int cx, int cy, int d) { k.slider.setBounds (cx - d / 2, cy - d / 2, d, d); };
-    place (amount, 84, 120, 104);
-    place (rate, 184, 118, 50); place (mono, 252, 118, 50); place (sag, 320, 118, 50);
-    place (sat, 398, 118, 50); place (out, 508, 118, 50);
-    for (int i = 0; i < 3; ++i) typeBtn[i].setBounds (428, 93 + i * 25, 54, 22);
-
-    place (protect, 56, 264, 46);
-    for (int i = 0; i < 4; ++i) place (band[i], 122 + i * 66, 264, 46);
-    place (satAbove, 398, 264, 46);
-    seedDown.setBounds (446, 248, 24, 22); seedUp.setBounds (508, 248, 24, 22);
-    deltaBtn.setBounds (458, 286, 70, 22);
-}
-
-void DeriveView::drawPanel (juce::Graphics& g, juce::Rectangle<int> r)
-{
-    auto f = r.toFloat().reduced (0.5f);
-    g.setColour (juce::Colours::white.withAlpha (0.55f)); g.drawRoundedRectangle (f.translated (0, 1), 5, 1);
-    g.setColour (ui::faceHi.withAlpha (0.45f)); g.fillRoundedRectangle (f, 5);
-    g.setColour (ui::line); g.drawRoundedRectangle (f, 5, 1);
+    // advanced strip
+    const int cy = 408, R = 22;
+    ui::placeKnob (protect.slider, 78, cy, R);
+    for (int i = 0; i < 4; ++i) ui::placeKnob (band[i].slider, 186 + i * 94, cy, R);
+    ui::placeKnob (satAbove.slider, 576, cy, R);
+    seedDown.setBounds (636, 378, 30, 30); seedUp.setBounds (702, 378, 30, 30);
+    deltaBtn.setBounds (654, 432, 60, 30);
 }
 
 void DeriveView::paint (juce::Graphics& g)
 {
-    using J = juce::Justification;
-    g.setGradientFill (juce::ColourGradient (ui::face.brighter (0.04f), 0, 0, ui::faceLo, 0, (float) getHeight(), false));
-    g.fillAll();
-    g.setColour (ui::ink); g.setFont (ui::font (14.0f, 3, 0.26f));
-    g.drawText (fr ("DÉRIVE"), 18, 9, 120, 18, J::centredLeft);
-    g.setColour (ui::sub); g.setFont (ui::font (10.0f, 2));
-    g.drawText ("Dietcoke audio", 18, 28, 120, 14, J::centredLeft);
+    ui::drawBackground (g, getLocalBounds().toFloat());
+    ui::wordmark (g, fr ("dérive"));
 
-    auto caption = [&] (Knob& k, float valueSize, bool showTitle = true)
-    {
-        auto b = k.slider.getBounds();
-        if (showTitle)
-        {
-            g.setColour (ui::sub); g.setFont (ui::font (9.5f, 2, 0.05f));
-            g.drawText (k.title, b.getCentreX() - 50, b.getY() - 16, 100, 14, J::centred);
-        }
-        g.setColour (ui::ink); g.setFont (ui::font (valueSize, 2));
-        g.drawText (paramText (k.id), b.getCentreX() - 50, b.getBottom() + 1, 100, (int) valueSize + 5, J::centred);
-    };
-
-    drawPanel (g, mainPanel);
-    g.setColour (ui::lineSoft); g.drawVerticalLine (358, 72, 186);
-    caption (amount, 14, false);
-    for (auto* k : { &rate, &mono, &sag, &sat, &out }) caption (*k, 11.5f);
-    drawDrift (g, { 164, 178, 176, 12 });
+    auto caption = [&] (Knob& k, int w) { ui::knobCaption (g, k.slider, k.title, paramText (k.id), w); };
+    caption (amount, 92);
+    for (auto* k : { &rate, &mono, &sag, &sat, &out }) caption (*k, 80);
+    drawDrift (g);
+    ui::segment (g, typeTrack, "couleur de saturation");
 
     if (proc.uiAdvanced)
     {
-        drawPanel (g, advPanel);
-        g.setColour (ui::lineSoft); g.drawVerticalLine (358, 228, 304);
-        for (auto* k : { &protect, &band[0], &band[1], &band[2], &band[3], &satAbove }) caption (*k, 11.5f);
-        g.setColour (ui::sub); g.setFont (ui::font (9.5f, 2, 0.05f));
-        g.drawText ("VARIATION", 439, 225, 100, 14, J::centred);
-        g.setColour (ui::ink); g.setFont (ui::font (12.0f, 2));
-        g.drawText (juce::String ((int) param ("seed")), 470, 248, 38, 22, J::centred);
+        ui::drawPanel (g, advPanel);
+        for (auto* k : { &protect, &band[0], &band[1], &band[2], &band[3], &satAbove }) caption (*k, 80);
+        ui::text (g, "variation", { 624, 351, 120, 20 }, 14.0f, 2, juce::Justification::centred);
+        ui::text (g, juce::String ((int) param ("seed")), { 666, 378, 36, 30 }, 15.0f, 2, juce::Justification::centred);
     }
 }
 
-// a discreet activity strip: one cell per band, left channel above, right channel below
-void DeriveView::drawDrift (juce::Graphics& g, juce::Rectangle<float> r)
+// activity: one cell per band, a dark dot for the left channel and a white one for the right, moving around the centre
+void DeriveView::drawDrift (juce::Graphics& g)
 {
-    const float gap = 6, w = (r.getWidth() - 3 * gap) / 4, half = w / 2;
     const bool off = param ("bypass") > 0.5f;
     for (int b = 0; b < 4; ++b)
     {
-        juce::Rectangle<float> cell (r.getX() + (float) b * (w + gap), r.getY(), w, r.getHeight());
-        g.setColour (ui::disp); g.fillRoundedRectangle (cell, 2.0f);
+        const juce::Rectangle<float> cell ((float) driftArea.getX() + 76.0f * (float) b, (float) driftArea.getY(), 70.0f, 52.0f);
+        g.setColour (ui::panel);
+        g.fillRoundedRectangle (cell, 10.0f);
+        ui::text (g, fr (bandName[b]), cell.withHeight (19).translated (0, 1), 12.0f, 1, juce::Justification::centred);
         for (int c = 0; c < 2; ++c)
         {
             const float v = off ? 0.0f : proc.engine.showDb[b * 2 + c].load (std::memory_order_relaxed);
-            const float x = juce::jlimit (-half + 2, half - 2, v / 0.4f * half), cx = cell.getCentreX();
-            g.setColour (c == 0 ? ui::cool : ui::amber);
-            g.fillRect (juce::jmin (cx, cx + x) - 0.5f, cell.getY() + 2.5f + (float) c * 4.0f, std::abs (x) + 1.0f, 3.0f);
+            const float x = juce::jlimit (-26.0f, 26.0f, v / 0.4f * 26.0f);
+            g.setColour (c == 0 ? ui::deep : juce::Colours::white);
+            g.fillEllipse (juce::Rectangle<float> (12, 12).withCentre ({ cell.getCentreX() + x, cell.getY() + 26.0f + 14.0f * (float) c }));
         }
     }
 }

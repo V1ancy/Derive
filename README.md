@@ -8,4 +8,4 @@ Les fréquences des bandes (Low / Low-Mid / High-Mid / High Freq) se règlent de
 
 `Source/Engine.h` : moteur DSP, équivalent de `jsfx/Derive.jsfx`. `tests/engine_test.cpp` : vérifications hors ligne.
 La compilation Windows et macOS se fait par GitHub Actions (`.github/workflows/build.yml`).
-JUCE 8 et la police Inter (SIL OFL 1.1) gardent leurs licences respectives.
+JUCE 8 et la police Outfit (SIL OFL 1.1) gardent leurs licences respectives.
