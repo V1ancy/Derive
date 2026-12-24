@@ -1,0 +1,220 @@
+desc:Derive - stereo spectral drift + saturation (mastering)
+author:Dietcoke audio
+in_pin:Left
+in_pin:Right
+out_pin:Left
+out_pin:Right
+
+slider1:100<0,200,1>Drift amount (%)
+slider2:0.3<0.02,5,0.01:log>Drift rate (Hz)
+slider3:70<0,100,1>Mono lock (%)
+slider4:120<20,400,1:log>Protect below (Hz)
+slider5:1<1,999,1>Seed
+slider6:0<0,100,1>Sag - drift follows the music (%)
+
+slider7:0.25<0,1.5,0.01>Low drift (dB)
+slider8:0.35<0,1.5,0.01>Low-mid drift (dB)
+slider9:0.4<0,1.5,0.01>High-mid drift (dB)
+slider10:0.5<0,1.5,0.01>High drift (dB)
+slider11:220<80,600,1:log>Low freq (Hz)
+slider12:800<300,2500,1:log>Low-mid freq (Hz)
+slider13:3000<1200,7000,1:log>High-mid freq (Hz)
+slider14:9000<4000,16000,1:log>High shelf freq (Hz)
+
+slider16:0<0,100,0.1>Saturation (%)
+slider17:0<0,2,1{Tape,Tube,Transformer}>Saturation type
+slider18:120<10,400,1:log>Saturate above (Hz)
+
+slider20:0<-12,12,0.1>Output (dB)
+slider21:0<0,1,1{Off,On}>Listen to difference
+
+@init
+OS = 4; NT = 161; RN = 164; LAT = 40; STEP = 16;
+// memory map
+h    = 0;      // FIR, NT taps
+upL  = 256; upR = 384;   // input history, doubled ring of 41
+dnL  = 512; dnR = 1024;  // oversampled history, doubled ring of 164
+dlL  = 1536; dlR = 1600; refL = 1800; refR = 1860; // dry and reference delays
+cur  = 1700; inc = 1710; tgt = 1720; amt = 1730; mul = 1740;
+ic1  = 1750; ic2 = 1760; // SVF states: band*2+ch
+memset(0, 0, 2048);
+mul[0] = 0.71; mul[1] = 1; mul[2] = 1.31; mul[3] = 1.73;
+pdc_delay = LAT; pdc_bot_ch = 0; pdc_top_ch = 2;
+
+function bessi0(x) local(s t k) (
+  s = 1; t = 1; k = 1;
+  loop(40, t *= (x/(2*k)); s += t*t; k += 1;);
+  s;
+);
+// Kaiser low-pass, centre 20.5/44.1 of the base rate
+i = 0; sum = 0; c = (NT-1)/2; fc = 0.465/OS;
+loop(NT,
+  n = i - c; r = n/c;
+  v = (n == 0 ? 2*fc : sin(2*$pi*fc*n)/($pi*n)) * bessi0(10*sqrt(max(0,1-r*r)))/bessi0(10);
+  h[i] = v; sum += v; i += 1;
+);
+i = 0; loop(NT, h[i] /= sum; i += 1;);
+
+function rnd(n k) local(v) (
+  v = sin(n*12.9898 + k*78.233 + slider5*37.719) * 43758.5453;
+  v -= floor(v); 2*v - 1;
+);
+// bounded in [-1,1], continuous up to the 2nd derivative
+function noise(x k) local(n f a b) (
+  n = floor(x); f = x - n; f = f*f*f*(f*(6*f-15)+10);
+  a = rnd(n,k); b = rnd(n+1,k); a + (b-a)*f;
+);
+function drift(t b ch) local(x) (
+  x = t*slider2*mul[b];
+  0.7*noise(x + 0.37*b, b*4+ch) + 0.3*noise(x*2.37 + 0.5*ch, b*4+ch+100);
+);
+function hp1(x g) instance(s) local(v lp) (
+  v = (x - s)*g; lp = v + s; s = lp + v; x - lp;
+);
+function onepole_g(f) local(w) ( w = tan($pi*min(f/srate,0.45)); w/(1+w); );
+
+function set_targets(t) local(b l r m lk) (
+  lk = slider3*0.01; b = 0;
+  loop(4,
+    l = drift(t,b,0); r = drift(t,b,1); m = 0.5*(l+r)*lk;
+    tgt[b*2]   = 10^((l-m)*amt[b]*depth/20) - 1;
+    tgt[b*2+1] = 10^((r-m)*amt[b]*depth/20) - 1;
+    b += 1;
+  );
+);
+
+function band_sum(x ch) local(y p b g k v1 v2 v3 lp v) (
+  y = 0; b = 0;
+  loop(3,
+    p = b*2+ch; k = 1.4;
+    b == 0 ? (g = g0; v = a0) : b == 1 ? (g = g1; v = a1) : (g = g2; v = a2);
+    v3 = x - ic2[p];
+    v1 = v*ic1[p] + g*v*v3;
+    v2 = ic2[p] + g*v1;
+    ic1[p] = 2*v1 - ic1[p]; ic2[p] = 2*v2 - ic2[p];
+    y += cur[p]*k*v1;
+    b += 1;
+  );
+  p = 6+ch; v = (x - ic1[p])*gs; lp = v + ic1[p]; ic1[p] = lp + v;
+  y + cur[p]*(x - lp);
+);
+
+// residue only: f(x) - x. Vanishes when drive -> 0
+function tanh_(x) local(e) ( x > 18 ? 1 : x < -18 ? -1 : (e = exp(2*x); (e-1)/(e+1)); );
+function resid(x) (
+  type == 1 ? (tanh_(d*x + 0.3) - tb)*tn - x : tanh_(d*x)/d - x;
+);
+
+function os_resid(x up dn) local(p j a b acc) (
+  up[upos] = up[upos+41] = x;
+  a = up + upos + 41; // newest
+  p = 0;
+  loop(OS,
+    acc = 0; j = p; b = a;
+    loop(p == 0 ? 41 : 40, acc += h[j]*b[0]; j += OS; b -= 1;);
+    b = dpos + p;
+    dn[b] = dn[b+RN] = resid(acc*OS);
+    p += 1;
+  );
+  // the first of the OS samples just written is the output instant
+  b = dn + dpos + RN; acc = 0; j = 0;
+  loop(NT, acc += h[j]*b[0]; j += 1; b -= 1;);
+  acc;
+);
+
+first = 1; depth = 1; sagp = pacc = 0; cnt = 0; free = 0; upos = 0; dpos = 0; dpw = 0; dsm = 0; osm = 10^(slider20/20);
+
+@slider
+i = 0; loop(4, amt[i] = slider(7+i)*slider1*0.01; i += 1;);
+g0 = tan($pi*min(slider11/srate,0.45)); a0 = 1/(1+g0*(g0+1.4));
+g1 = tan($pi*min(slider12/srate,0.45)); a1 = 1/(1+g1*(g1+1.4));
+g2 = tan($pi*min(slider13/srate,0.45)); a2 = 1/(1+g2*(g2+1.4));
+gs  = onepole_g(slider14);
+gp  = onepole_g(slider4);
+gh  = onepole_g(slider18);
+gt  = onepole_g(250);
+gdc = onepole_g(4);
+gd  = onepole_g(300);  // detector high-pass, ignores sub and 808
+sag = slider6*0.01;
+type = slider17|0;
+dt  = slider16*0.01*(type == 2 ? 2 : 1);
+tb = tanh_(0.3);
+og  = 10^(slider20/20);
+
+@block
+playing = play_state & 1;
+tpos = playing ? play_position : free;
+sm = 1 - exp(-STEP/(0.03*srate));
+satk = 1 - exp(-STEP/(0.15*srate)); srel = 1 - exp(-STEP/(0.8*srate));
+ks = 1 - exp(-1/(0.02*srate));
+
+@sample
+cnt <= 0 ? (
+  // shared supply: loaded by both channels, drains in 150 ms, recovers in 800 ms
+  pw = pacc/(2*STEP); pacc = 0;
+  sagp += (pw - sagp)*(pw > sagp ? satk : srel);
+  // load 0..1, 0.5 at -18 dBFS RMS; drift depth 0x (silence) .. 2x (loud)
+  depth = 1 + sag*(2*sagp/(sagp + 0.0158489) - 1);
+  set_targets(tpos + STEP/srate);
+  i = 0;
+  loop(8,
+    first ? cur[i] = tgt[i];
+    inc[i] = (tgt[i] - cur[i])*sm/STEP;
+    i += 1;
+  );
+  first = 0; cnt = STEP;
+);
+cnt -= 1; tpos += 1/srate; free = tpos;
+i = 0; loop(8, cur[i] += inc[i]; i += 1;);
+
+inL = spl0; inR = spl1;
+kL = k1L.hp1(k2L.hp1(inL,gd),gd); kR = k1R.hp1(k2R.hp1(inR,gd),gd);
+pacc += kL*kL + kR*kR;
+xL = inL + p1L.hp1(p2L.hp1(band_sum(inL,0),gp),gp);
+xR = inR + p1R.hp1(p2R.hp1(band_sum(inR,1),gp),gp);
+
+d = (dsm += (dt - dsm)*ks);
+abs(dt-dsm) < 0.000001 ? d = dsm = dt;
+rL = rR = 0;
+d > 0.0001 ? (
+  sL = s1L.hp1(s2L.hp1(xL,gh),gh); sR = s1R.hp1(s2R.hp1(xR,gh),gh);
+  type == 2 ? ( sL -= tL.hp1(sL,gt); sR -= tR.hp1(sR,gt); );
+  tn = 1/(d*(1-tb*tb));
+  rL = dcL.hp1(os_resid(sL,upL,dnL),gdc);
+  rR = dcR.hp1(os_resid(sR,upR,dnR),gdc);
+  upos += 1; upos >= 41 ? upos = 0;
+  dpos += OS; dpos >= RN ? dpos = 0;
+  wasos = 1;
+) : wasos ? ( memset(upL,0,1536-upL); wasos = 0; );
+
+// dry path: pure delay, never filtered by the oversampler
+oL = dlL[dpw]; oR = dlR[dpw];
+dlL[dpw] = xL; dlR[dpw] = xR;
+iL = refL[dpw]; iR = refR[dpw];
+refL[dpw] = inL; refR[dpw] = inR;
+dpw += 1; dpw >= LAT ? dpw = 0;
+
+oL += rL; oR += rR;
+slider21 > 0.5 ? ( oL -= iL; oR -= iR; );
+osm += (og - osm)*ks; abs(og-osm) < 0.0000001 ? osm = og;
+spl0 = oL*osm; spl1 = oR*osm;
+
+@gfx 440 190
+gfx_clear = 0x1c1a18;
+gfx_setfont(1,"Arial",14);
+i = 0;
+loop(4,
+  y0 = 28 + i*38; cx = gfx_w*0.56; hw = gfx_w*0.38;
+  gfx_set(0.7,0.7,0.7); gfx_x = 12; gfx_y = y0-1;
+  gfx_drawstr(i==0?"Low":i==1?"Low-mid":i==2?"High-mid":"High");
+  gfx_set(0.3,0.3,0.3); gfx_line(cx,y0-4,cx,y0+20);
+  j = 0;
+  loop(2,
+    v = 20*log10(1+cur[i*2+j])/1.5*hw; v = max(-hw,min(hw,v));
+    j ? gfx_set(0.95,0.6,0.35) : gfx_set(0.4,0.75,0.9);
+    gfx_rect(v<0?cx+v:cx, y0+j*9, max(1,abs(v)), 6);
+    j += 1;
+  );
+  i += 1;
+);
+gfx_set(0.5,0.5,0.5); gfx_x = 12; gfx_y = 6; gfx_drawstr("L blue / R orange, full scale +/-1.5 dB");
