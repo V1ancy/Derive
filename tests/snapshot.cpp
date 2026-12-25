@@ -18,7 +18,6 @@ int main (int argc, char** argv)
     juce::AudioBuffer<float> buf (2, 512); juce::MidiBuffer midi; juce::Random rnd (3);
     std::unique_ptr<juce::AudioProcessorEditor> ed (p->createEditor());
     auto& v = static_cast<DeriveEditor*> (ed.get())->view;
-    if (argc > 2 && juce::String (argv[2]) == "adv") { v.setParam ("sag", 50); v.setParam ("sat", 20); v.setParam ("sattype", 1); v.setParam ("bypass", 0); v.setAdvanced (true); }
     for (int k = 0; k < 500; ++k)
     {
         for (int i = 0; i < 512; ++i) { const float s = 0.4f * (rnd.nextFloat() - 0.5f); buf.setSample (0, i, s); buf.setSample (1, i, s); }
@@ -30,7 +29,6 @@ int main (int argc, char** argv)
     juce::File f (argc > 1 ? argv[1] : "/tmp/derive_ui.png"); f.deleteFile();
     juce::FileOutputStream os (f); juce::PNGImageFormat().writeImageToStream (img, os);
     std::printf ("window %d x %d\n", ed->getWidth(), ed->getHeight());
-    v.setAdvanced (! p->getName().isEmpty() && ! v.proc.uiAdvanced); std::printf ("toggled %d x %d\n", ed->getWidth(), ed->getHeight());
     ed.reset(); p.reset();
     return 0;
 }

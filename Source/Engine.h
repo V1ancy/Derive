@@ -23,6 +23,18 @@ struct Engine
         double outDb = 0; bool delta = false, bypass = false;
     };
 
+    // The three modes of the plugin. The speed, the size of the drift in every band and the protection of
+    // the low end are set together; what one channel gains the other loses, so the mono sum of a centred
+    // source does not move.
+    static Params preset (int mode)
+    {
+        static constexpr double rates[3] { 0.08, 0.15, 0.25 };
+        static constexpr double bands[3][numBands] { { 0.25, 0.35, 0.45, 0.5 }, { 0.4, 0.6, 0.75, 0.9 }, { 0.6, 0.9, 1.15, 1.3 } };
+        Params q; q.rate = rates[mode]; q.monoLock = 100; q.protect = 150; q.sag = 0; q.satType = 0;
+        for (int b = 0; b < numBands; ++b) q.band[b] = bands[mode][b];
+        return q;
+    }
+
     // for the display: drift in dB, band*2 + channel
     std::atomic<float> showDb[numBands * 2] {};
     std::atomic<float> showDepth { 1.0f };

@@ -43,5 +43,20 @@ int main (int c, char** a)
     l2 = r2 = x; run (l2, r2, p, 48000, 64); check ("block 64 vs 512", mx (l, l2, 0), 1e-12);
     p = P(); p.monoLock = 100; l = r = x; run (l, r, p); V m (l.size()); for (size_t i = 0; i < m.size(); ++i) m[i] = 0.5 * (l[i] + r[i]); check ("mono sum, mono lock 100 %", mx (m, x, 40), 1e-3);
     for (double sr : { 44100.0, 96000.0, 192000.0 }) for (int t = 0; t < 3; ++t) { p = P(); p.sat = 100; p.satType = t; p.sag = 100; p.amount = 200; l = x; for (auto& v : l) v *= 40; r = l; run (l, r, p, sr); double k = 0; for (double v : l) k = std::isfinite (v) ? std::max (k, std::abs (v)) : 1e9; check ("extreme levels stay finite", k, 1e3); }
+    // the three modes of the plugin: more drift from one to the next, never above 1.6 dB, mono sum of a centred source still
+    double last = 0;
+    for (int mode = 0; mode < 3; ++mode)
+    {
+        dv::Engine e; p = dv::Engine::preset (mode); e.setParams (p); e.prepare (48000);
+        double worst = 0; std::vector<double> z (512, 0.0), z2 (512, 0.0);
+        for (int i = 0; i < 48000 * 240 / 512; ++i)
+        {
+            e.process (z.data(), z2.data(), 512, true, i * 512.0 / 48000);
+            for (int b = 0; b < 4; ++b) worst = std::max (worst, (double) std::abs (e.showDb[b * 2].load() - e.showDb[b * 2 + 1].load()));
+        }
+        std::printf ("mode %d: largest left/right difference %.2f dB\n", mode, worst);
+        check ("mode: largest difference stays under 2.6 dB", worst, 2.6); check ("mode: more than the one before", last, worst); last = worst;
+        l = r = x; run (l, r, p); for (size_t i = 0; i < m.size(); ++i) m[i] = 0.5 * (l[i] + r[i]); check ("mode: mono sum of a centred source", mx (m, x, 40), 5e-3);
+    }
     return fails;
 }

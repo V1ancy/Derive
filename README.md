@@ -1,11 +1,27 @@
 # Derive
 
-Dérive spectrale stéréo et saturation pour le mastering, par Dietcoke audio. VST3 (Windows, macOS) et AU (macOS).
+Du mouvement stéréo pour le mastering, par Dietcoke audio. VST3 (Windows, macOS) et AU (macOS).
 
-Quatre bandes dont le niveau évolue lentement et séparément à gauche et à droite, sans crossover ni modulation de phase dédiée. La dérive suit la position dans le morceau : deux exports complets aux mêmes réglages sont identiques. La saturation (Tape, Tube, Transfo) est calculée en oversampling 4x, et seules les harmoniques ajoutées y passent. Latence : 40 échantillons.
+Quatre bandes montent et descendent très lentement et séparément à gauche et à droite, comme les petits écarts d'une console et d'une
+bande. La somme mono ne bouge pas et le grave (sous 150 Hz) reste au centre. Pas de crossover ni de modulation de phase. La dérive
+suit la position dans le morceau : deux exports complets aux mêmes réglages sont identiques.
 
-Les fréquences des bandes (Low / Low-Mid / High-Mid / High Freq) se règlent depuis les paramètres de l'hôte.
+- **Mode** : *discret* (écart gauche/droite de 0,7 dB au plus, pour un master), *vivant* (1,3 dB, pour un bus), *ample* (1,9 dB, pour un effet).
+- **Quantité** : dose le mouvement du mode choisi, de 0 à 100 %.
+- **Saturation** : harmoniques douces façon bande, à 0 % par défaut.
+- **Sortie**, **delta**, **bypass**.
 
-`Source/Engine.h` : moteur DSP, équivalent de `jsfx/Derive.jsfx`. `tests/engine_test.cpp` : vérifications hors ligne.
-La compilation Windows et macOS se fait par GitHub Actions (`.github/workflows/build.yml`).
+Latence : 40 échantillons, compensée par le DAW.
+
+![Interface](docs/interface.png)
+
+## Télécharger
+
+Dernière version vérifiée (liens fixes) : [Derive Windows](https://github.com/V1ancy/Derive/releases/latest/download/Derive-Windows.zip), [Derive Mac](https://github.com/V1ancy/Derive/releases/latest/download/Derive-Mac.zip).
+
+## Build
+
+`cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build --config Release`
+
+`Source/Engine.h` : moteur DSP. `tests/engine_test.cpp` : vérifications hors ligne. `jsfx/Derive.jsfx` est l'ancienne version, avec tous les réglages séparés.
 JUCE 8 et la police Outfit (SIL OFL 1.1) gardent leurs licences respectives.

@@ -43,7 +43,6 @@ public:
     juce::ValueTree abState[2];
 
     float uiScale = 1.0f;
-    bool uiAdvanced = false;
 
     juce::AudioProcessorValueTreeState apvts;
     dv::Engine engine;

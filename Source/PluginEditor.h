@@ -10,9 +10,7 @@ class DeriveView : public juce::Component, private juce::Timer
 public:
     explicit DeriveView (DeriveProcessor&);
     ~DeriveView() override;
-    static constexpr int baseW = 760, simpleH = 340, advancedH = 490;
-    int baseH() const { return proc.uiAdvanced ? advancedH : simpleH; }
-    std::function<void()> onModeChange;   // the editor resizes itself
+    static constexpr int baseW = 700, baseH = 340;
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -32,23 +30,22 @@ private:
     float param (const juce::String& id) const;
     juce::String paramText (const juce::String& id) const;
     void drawDrift (juce::Graphics&);
-    void setAdvanced (bool);
 
     DeriveProcessor& proc;
     WashLookAndFeel lnf;
 
-    Knob amount, rate, mono, sag, protect, band[4], sat, satAbove, out;
-    juce::TextButton abBtn[2], copyBtn, seedDown, seedUp, bypassBtn { "bypass" }, advBtn, typeBtn[3];
+    Knob amount, sat, out;
+    juce::TextButton abBtn[2], copyBtn, bypassBtn { "bypass" }, modeBtn[3];
     juce::ToggleButton tipsBtn { "tips" }, deltaBtn;
     std::unique_ptr<APVTS::ButtonAttachment> tipsAtt, deltaAtt, bypassAtt;
     std::unique_ptr<juce::TooltipWindow> tooltipWindow;
 
-    juce::Rectangle<int> driftArea { 212, 262, 298, 52 }, advPanel { 16, 344, 728, 130 }, typeTrack;
+    juce::Rectangle<int> driftArea { 222, 158, 298, 52 }, modeTrack, deltaTrack;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DeriveView)
 };
 
-// Resizable editor: scales the view, and changes height when the advanced strip opens.
+// Resizable editor: keeps the aspect ratio and scales the view.
 class DeriveEditor : public juce::AudioProcessorEditor
 {
 public:
@@ -56,7 +53,6 @@ public:
     {
         addAndMakeVisible (view);
         setResizable (true, true);
-        view.onModeChange = [this] { fit(); };
         fit();
     }
 
@@ -71,9 +67,9 @@ public:
     {
         // read the scale first: setResizeLimits() triggers a resize that must not overwrite it
         const float scale = juce::jlimit (0.6f, 1.6f, proc.uiScale);
-        const float w = (float) DeriveView::baseW, h = (float) view.baseH();
+        const float w = (float) DeriveView::baseW, h = (float) DeriveView::baseH;
         ready = false;
-        view.setSize (DeriveView::baseW, view.baseH());
+        view.setSize (DeriveView::baseW, DeriveView::baseH);
         if (auto* c = getConstrainer()) c->setFixedAspectRatio (0);
         setResizeLimits ((int) (w * 0.6f), (int) (h * 0.6f), (int) (w * 1.6f), (int) (h * 1.6f));
         if (auto* c = getConstrainer()) c->setFixedAspectRatio (w / h);
